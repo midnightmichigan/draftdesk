@@ -94,6 +94,47 @@ def suggest_picks(series, team, limit=5):
     return out
 
 
+def role_gaps(series, roster, threshold=2):
+    """Roles running dry: remaining pool at or below `threshold` once
+    Fearless exclusions (and the live game's used champions) are
+    removed. Late in a Fearless series a role can quietly empty out;
+    flagging it on the prep sheet lets staff flex a pick early instead
+    of discovering it mid-draft. Returns [{role, remaining, names}]
+    sorted thinnest-first."""
+    unavailable = series.fearless_used()
+    cur = series.current_game()
+    if cur is not None:
+        unavailable = unavailable | cur.used()
+    gaps = []
+    for role, names in roster.remaining_by_role(unavailable).items():
+        if len(names) <= threshold:
+            gaps.append({"role": role, "remaining": len(names), "names": names})
+    return sorted(gaps, key=lambda g: (g["remaining"], g["role"]))
+
+
+def comfort_burned(series, profile, limit=5):
+    """A team's comfort picks already denied by Fearless exclusions.
+
+    The mirror image of suggest_bans: these champions are gone for the
+    rest of the series, so spending a ban on them is wasted. Listing
+    them on the prep sheet stops staff re-scouting a threat the series
+    state already removed. Ranked by scouted threat, evidence attached.
+    """
+    if profile is None:
+        return []
+    burned = [c for c in profile.comfort if c in series.fearless_used()]
+    out = []
+    for cid in _rank(profile, burned)[:limit]:
+        rec = profile.comfort[cid]
+        out.append({
+            "champion": cid,
+            "games": rec["games"],
+            "wins": rec["wins"],
+            "reason": f"{profile.name} comfort pick already denied by Fearless: {rec['wins']}W-{rec['games'] - rec['wins']}L in scouted games -- no ban needed",
+        })
+    return out
+
+
 def _names(roster, ids):
     if roster is None:
         return list(ids)
@@ -139,6 +180,19 @@ def prep_report(series, roster=None, blue_profile=None, red_profile=None):
         lines.append("## Pool remaining by role")
         for role, names in roster.remaining_by_role(unavailable).items():
             lines.append(f"- {role}: {', '.join(names) if names else '(none left)'}")
+        gaps = role_gaps(series, roster)
+        if gaps:
+            lines.append("Role gaps (pool running dry -- flex early):")
+            for g in gaps:
+                lines.append(f"- {g['role']}: only {g['remaining']} left")
+        lines.append("")
+
+    contested = contested_picks(series, blue_profile, red_profile)
+    if contested:
+        lines.append("## Contested comfort picks (first-pick or ban)")
+        for c in contested:
+            nm = roster.name(c["champion"]) if roster else c["champion"]
+            lines.append(f"- {nm} -- {c['reason']}")
         lines.append("")
 
     for side, us, them in (("blue", blue_profile, red_profile), ("red", red_profile, blue_profile)):
@@ -154,6 +208,12 @@ def prep_report(series, roster=None, blue_profile=None, red_profile=None):
                     lines.append(f"- {nm} -- {b['reason']}")
             else:
                 lines.append("- (no scouted opponent comfort picks still available)")
+            burned = comfort_burned(series, them)
+            if burned:
+                lines.append("Already denied (opponent comfort burned by Fearless -- save the ban):")
+                for b in burned:
+                    nm = roster.name(b["champion"]) if roster else b["champion"]
+                    lines.append(f"- {nm} -- {b['reason']}")
         if us is not None:
             picks = suggest_picks(series, us)
             lines.append("Pick priorities (our comfort still open):")
@@ -166,3 +226,34 @@ def prep_report(series, roster=None, blue_profile=None, red_profile=None):
         lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"
+
+
+def contested_picks(series, blue_profile, red_profile, limit=5):
+    """Champions BOTH teams lean on that are still available.
+
+    A contested comfort pick is the highest-leverage draft decision:
+    first-pick it, or spend a ban denying it. Ranked by combined
+    scouted games (then combined win rate), with each side's record
+    attached so the call stays explainable.
+    """
+    if blue_profile is None or red_profile is None:
+        return []
+    avail = set(series.available())
+    both = [c for c in blue_profile.comfort
+            if c in red_profile.comfort and c in avail]
+    def key(cid):
+        b, r = blue_profile.comfort[cid], red_profile.comfort[cid]
+        games = b["games"] + r["games"]
+        wr = (b["wins"] + r["wins"]) / games if games else 0.0
+        return (-games, -wr, cid)
+    out = []
+    for cid in sorted(both, key=key)[:limit]:
+        b, r = blue_profile.comfort[cid], red_profile.comfort[cid]
+        out.append({
+            "champion": cid,
+            "blue": dict(b), "red": dict(r),
+            "reason": (f"contested: {blue_profile.name} {b['wins']}W-{b['games']-b['wins']}L, "
+                       f"{red_profile.name} {r['wins']}W-{r['games']-r['wins']}L "
+                       f"in scouted games -- first-pick or ban"),
+        })
+    return out

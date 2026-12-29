@@ -18,3 +18,10 @@
 - **Not done (by design — later verified pass, per the honest gate):** hackathon registration, JetBrains IDE/Air/Junie evidence step + `.idea`/`.junie`/`.air` commit, repo publication, demo hosting, video recording/upload, Devpost submission itself. Exact ordered steps: `SUBMIT-PACKET.md` section A. Internal submit buffer: **Jan 9, 2027** (deadline Jan 12, 2027, 11:00 AM PT).
 - $0 spent. No accounts created or signed into; no browser task used; nothing submitted.
 - 2026-11-18 ~03:10 EST: added tests/test_web.mjs — web-board parity vs src/draft.py (ORDER built from the four Python phase lists, roster vs data/roster.json, full 20-step game driven through the page's own act(), Fearless-excluded pick rejected in game 2, game-1 ban reusable). ALL PASS (8 checks). Remaining steps unchanged (JetBrains evidence gate, repo publish, hosted demo, video, Devpost submit — parent/browser).
+
+## 2026-12-29 — repo + hosted demo LIVE (verified)
+- Registered on Devpost as dakotamccall200 (Dec 28, "Thanks for registering!" per HUNT-LOG); JetBrains codes expected by email within ~5 business days.
+- Public repo published: https://github.com/midnightmichigan/draftdesk (MIT license detected by GitHub).
+- Hosted demo live, HTTP 200 verified Dec 29: https://midnightmichigan.github.io/draftdesk/ (redirects to web/index.html board).
+- Tests re-run Dec 29: test_flow/test_roster/test_scouting/test_series ALL PASS; node tests/test_web.mjs ALL PASS (8 checks); CLI demo prep sheet verified.
+- Remaining before Jan 12 11:00 AM PT (buffer Jan 9): JetBrains IDE/Air/Junie evidence step + .idea/.junie commit (honest gate, needs codes), demo video record/upload public YouTube, 5 screenshots, Devpost submit with packet section D, verify submitted.
