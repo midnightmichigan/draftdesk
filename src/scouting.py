@@ -154,6 +154,11 @@ def prep_report(series, roster=None, blue_profile=None, red_profile=None):
     winner = series.series_winner()
     if winner:
         lines.append(f"Series decided: {series.team_name(winner)} wins.")
+    pp = pool_pressure(series)
+    lines.append(f"Pool pressure: {pp['available']} champions available, "
+                 f"{pp['picks_needed']} picks needed if the series goes "
+                 f"{pp['games_left']} more game(s) "
+                 f"(surplus {pp['surplus']:+d}).")
     lines.append("")
 
     for i, game in enumerate(series.games, start=1):
@@ -284,3 +289,24 @@ def comfort_share(series, profile):
     available = sum(1 for c in profile.comfort if c not in locked)
     return {"team": profile.name, "total": total, "available": available,
             "share": round(available / total, 3)}
+
+
+def pool_pressure(series):
+    """Champions still needed if the series goes the distance.
+
+    Every remaining game locks 10 more picks under Fearless, so a
+    best-of-5 can need 50 distinct champions. Comparing that worst
+    case against the pool still available tells staff whether the
+    roster is deep enough or late-series drafts will be forced onto
+    off-role picks. Returns {games_left, picks_needed, available,
+    surplus} where surplus < 0 means the pool cannot cover a
+    full-distance series.
+    """
+    completed = len(series.winners)
+    games_left = max(0, series.best_of - completed)
+    cur = series.current_game()
+    already_picked = len(cur.picked()) if cur is not None and completed < len(series.games) else 0
+    picks_needed = max(0, games_left * 10 - already_picked)
+    available = len(series.available())
+    return {"games_left": games_left, "picks_needed": picks_needed,
+            "available": available, "surplus": available - picks_needed}
