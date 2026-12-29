@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DraftDesk — Fearless Draft Organizer</title>
+<style>
+  :root{
+    --bg:#0b0f17; --panel:#131a29; --panel2:#0f1624; --line:#24314d;
+    --text:#e8eefc; --muted:#93a4c4; --blue:#3d9bff; --red:#ff5d73;
+    --gold:#ffc857; --green:#43d17c; --lock:#8a6d1f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  header{padding:18px 22px 6px}
+  h1{margin:0;font-size:26px;letter-spacing:.3px}
+  h1 span{color:var(--blue)}
+  .sub{color:var(--muted);margin-top:4px;font-size:14px;max-width:900px}
+  main{padding:12px 22px 30px;display:grid;grid-template-columns:300px 1fr 300px;gap:14px}
+  @media (max-width:1100px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .card h2{margin:0 0 10px;font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+  label{display:block;font-size:12px;color:var(--muted);margin:8px 0 4px}
+  input[type=text],select,textarea{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px;font-size:14px}
+  button{background:var(--blue);color:#06121f;border:0;border-radius:6px;padding:9px 12px;font-weight:600;cursor:pointer;font-size:14px}
+  button.secondary{background:#22314f;color:var(--text)}
+  button.red{background:var(--red);color:#1f060a}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .stepbanner{grid-column:1/-1;background:linear-gradient(90deg,#16233c,#101a2e);border:1px solid var(--line);border-radius:10px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  .stepbanner .big{font-size:20px;font-weight:700}
+  .pill{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;color:var(--muted)}
+  .pill.blue{color:var(--blue);border-color:var(--blue)}
+  .pill.red{color:var(--red);border-color:var(--red)}
+  .teamlist{list-style:none;margin:0;padding:0}
+  .teamlist li{padding:6px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:6px;font-size:14px;display:flex;justify-content:space-between}
+  .teamlist li.empty{color:var(--muted);border-style:dashed}
+  .tag{font-size:11px;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
+  .champ{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px;text-align:left;color:var(--text);cursor:pointer}
+  .champ:hover{border-color:var(--blue)}
+  .champ .nm{font-weight:700;font-size:15px}
+  .champ .rl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .champ .tg{font-size:11px;color:var(--muted)}
+  .champ.picked-blue{border-color:var(--blue);background:#12283f}
+  .champ.picked-red{border-color:var(--red);background:#33161d}
+  .champ.banned{opacity:.45;text-decoration:line-through}
+  .champ.locked{opacity:.5;border-color:var(--lock);background:#241c08;cursor:not-allowed}
+  .champ.locked .nm::after{content:" 🔒"}
+  .rolefilter{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .rolefilter button{background:#22314f;color:var(--text);padding:6px 10px;font-size:13px}
+  .rolefilter button.on{background:var(--blue);color:#06121f}
+  .lockedlist{font-size:14px;line-height:1.5}
+  .score{font-size:30px;font-weight:800;text-align:center}
+  .prep{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.5;max-height:420px;overflow:auto}
+  .err{color:var(--red);min-height:18px;font-size:13px;margin-top:8px}
+  footer{padding:0 22px 22px;color:var(--muted);font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Draft<span>Desk</span></h1>
+  <div class="sub">Modular Draft Organizer for Fearless Draft series — the pre-match draft board for League of Legends coaching staffs. Full 20-step drafts, series-wide Fearless exclusions enforced automatically, winners and score tracked, and a one-click prep sheet. Runs entirely in this page; no account, no server.</div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Series setup</h2>
+    <label for="blueName">Blue team</label>
+    <input type="text" id="blueName" value="Cloud9">
+    <label for="redName">Red team</label>
+    <input type="text" id="redName" value="Rivals">
+    <label for="bestOf">Series length</label>
+    <select id="bestOf"><option value="1">Best of 1</option><option value="3" selected>Best of 3</option><option value="5">Best of 5</option></select>
+    <div class="row">
+      <button id="startBtn">Start series</button>
+      <button id="undoBtn" class="secondary" disabled>Undo last action</button>
+    </div>
+    <div class="err" id="err"></div>
+    <h2 style="margin-top:18px">Series score</h2>
+    <div class="score"><span style="color:var(--blue)" id="scoreBlue">0</span> : <span style="color:var(--red)" id="scoreRed">0</span></div>
+    <div id="seriesState" style="text-align:center;color:var(--muted);font-size:13px">No series started yet.</div>
+    <div class="row" style="justify-content:center">
+      <button id="winBlueBtn" disabled>Blue won the game</button>
+      <button id="winRedBtn" class="red" disabled>Red won the game</button>
+      <button id="nextGameBtn" class="secondary" disabled>Start next game</button>
+    </div>
+    <h2 style="margin-top:18px">Save / load</h2>
+    <div class="row">
+      <button id="exportBtn" class="secondary">Export series JSON</button>
+      <button id="importBtn" class="secondary">Import series JSON</button>
+    </div>
+    <label for="ioBox">Series JSON (export appears here; paste to import)</label>
+    <textarea id="ioBox" rows="5" spellcheck="false"></textarea>
+  </section>
+
+  <div class="stepbanner">
+    <div class="big" id="stepText">Start a series to begin drafting.</div>
+    <div>
+      <span class="pill" id="phasePill">—</span>
+      <span class="pill" id="gamePill">—</span>
+      <span class="pill" id="poolPill">—</span>
+    </div>
+  </div>
+
+  <section class="card">
+    <h2 id="blueTitle">Blue</h2>
+    <div class="tag">Bans</div>
+    <ul class="teamlist" id="blueBans"></ul>
+    <div class="tag" style="margin-top:8px">Picks</div>
+    <ul class="teamlist" id="bluePicks"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Champion pool</h2>
+    <div class="rolefilter" id="roleFilter"></div>
+    <input type="text" id="search" placeholder="Search champions…" style="margin-bottom:10px">
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section class="card">
+    <h2 id="redTitle">Red</h2>
+    <div class="tag">Bans</div>
+    <ul class="teamlist" id="redBans"></ul>
+    <div class="tag" style="margin-top:8px">Picks</div>
+    <ul class="teamlist" id="redPicks"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Fearless-excluded (locked for the rest of the series)</h2>
+    <div class="lockedlist" id="lockedList">None yet — game 1 picks will appear here and stay locked for every later game.</div>
+  </section>
+
+  <section class="card" style="grid-column:span 2">
+    <h2>Prep sheet</h2>
+    <div class="prep" id="prep"></div>
+  </section>
+</main>
+
+<footer>DraftDesk ships with an original demo roster (no Riot Games names or assets). The board enforces hard Fearless Draft: a champion picked in any earlier game is locked for both teams for the rest of the series; bans never carry over. The same rules engine ships as Python in <b>src/draft.py</b> with a CLI and test suite in the repository.</footer>
+
+<script>
+"use strict";
+const ROSTER = {"champions":[{"id":"aldric","name":"Aldric","roles":["top"],"tags":["tank","engage","teamfight"]},{"id":"bruna","name":"Bruna","roles":["top","support"],"tags":["tank","sustain","teamfight"]},{"id":"cask","name":"Cask","roles":["top","jungle"],"tags":["bruiser","early","skirmish"]},{"id":"durnan","name":"Durnan","roles":["top"],"tags":["splitpush","duelist","scaling"]},{"id":"elka","name":"Elka","roles":["top","mid"],"tags":["poke","mage","waveclear"]},{"id":"fenn","name":"Fenn","roles":["top"],"tags":["duelist","early","snowball"]},{"id":"gorath","name":"Gorath","roles":["top","jungle"],"tags":["tank","scaling","teamfight"]},{"id":"hulda","name":"Hulda","roles":["top"],"tags":["bruiser","sustain","splitpush"]},{"id":"ilex","name":"Ilex","roles":["jungle"],"tags":["assassin","pick","snowball"]},{"id":"joren","name":"Joren","roles":["jungle","top"],"tags":["bruiser","engage","early"]},{"id":"kessa","name":"Kessa","roles":["jungle"],"tags":["carry","scaling","skirmish"]},{"id":"lupo","name":"Lupo","roles":["jungle"],"tags":["early","ganker","skirmish"]},{"id":"marrow","name":"Marrow","roles":["jungle","top"],"tags":["tank","engage","teamfight"]},{"id":"nettle","name":"Nettle","roles":["jungle"],"tags":["mage","poke","waveclear"]},{"id":"osric","name":"Osric","roles":["jungle"],"tags":["assassin","burst","pick"]},{"id":"pell","name":"Pell","roles":["jungle","support"],"tags":["utility","shield","teamfight"]},{"id":"quill","name":"Quill","roles":["mid"],"tags":["mage","burst","pick"]},{"id":"runa","name":"Runa","roles":["mid","support"],"tags":["mage","utility","waveclear"]},{"id":"sorrel","name":"Sorrel","roles":["mid"],"tags":["assassin","roam","snowball"]},{"id":"tarn","name":"Tarn","roles":["mid"],"tags":["mage","scaling","teamfight"]},{"id":"ulfa","name":"Ulfa","roles":["mid","top"],"tags":["bruiser","sustain","skirmish"]},{"id":"vex","name":"Vex","roles":["mid"],"tags":["poke","mage","siege"]},{"id":"wren","name":"Wren","roles":["mid","adc"],"tags":["marksman","scaling","teamfight"]},{"id":"yara","name":"Yara","roles":["mid"],"tags":["mage","engage","teamfight"]},{"id":"zolt","name":"Zolt","roles":["adc"],"tags":["marksman","early","snowball"]},{"id":"amara","name":"Amara","roles":["adc"],"tags":["marksman","scaling","teamfight"]},{"id":"blythe","name":"Blythe","roles":["adc","mid"],"tags":["mage","poke","siege"]},{"id":"corin","name":"Corin","roles":["adc"],"tags":["marksman","mobility","skirmish"]},{"id":"dalia","name":"Dalia","roles":["adc"],"tags":["marksman","late","hypercarry"]},{"id":"ember","name":"Ember","roles":["adc"],"tags":["marksman","burst","early"]},{"id":"flint","name":"Flint","roles":["adc"],"tags":["marksman","utility","pick"]},{"id":"gale","name":"Gale","roles":["adc","support"],"tags":["utility","poke","waveclear"]},{"id":"hollis","name":"Hollis","roles":["support"],"tags":["enchanter","shield","sustain"]},{"id":"iona","name":"Iona","roles":["support"],"tags":["engage","tank","pick"]},{"id":"jasper","name":"Jasper","roles":["support","jungle"],"tags":["engage","roam","early"]},{"id":"kira","name":"Kira","roles":["support"],"tags":["enchanter","poke","siege"]},{"id":"lorcan","name":"Lorcan","roles":["support","top"],"tags":["tank","engage","teamfight"]},{"id":"mira","name":"Mira","roles":["support"],"tags":["enchanter","utility","teamfight"]},{"id":"nils","name":"Nils","roles":["support"],"tags":["pick","burst","roam"]},{"id":"ondine","name":"Ondine","roles":["support","mid"],"tags":["mage","poke","waveclear"]}],"name":"DraftDesk demo roster","note":"Original champion names and archetypes created for DraftDesk. No Riot Games names, artwork, or assets. The draft engine is data-agnostic: replace this file with any roster you are entitled to use (e.g. GRID or Data Dragon exports) using the same schema.","roles":["top","jungle","mid","adc","support"]};
+const BY_ID = {};
+ROSTER.champions.forEach(c => BY_ID[c.id] = c);
+const POOL = ROSTER.champions.map(c => c.id);
+const ORDER = [];
+[["ban","blue"],["ban","red"],["ban","blue"],["ban","red"],["ban","blue"],["ban","red"],
+ ["pick","blue"],["pick","red"],["pick","red"],["pick","blue"],["pick","blue"],["pick","red"],
+ ["ban","red"],["ban","blue"],["ban","red"],["ban","blue"],
+ ["pick","red"],["pick","blue"],["pick","blue"],["pick","red"]].forEach(p => ORDER.push(p));
+const PHASES = [[0,5,"Ban Phase 1"],[6,11,"Pick Phase 1"],[12,15,"Ban Phase 2"],[16,19,"Pick Phase 2"]];
+
+let S = null;         // series state
+let roleFilter = "all";
+let query = "";
+
+function newSeries(){
+  S = {
+    pool: POOL.slice(),
+    blueName: document.getElementById("blueName").value.trim() || "Blue",
+    redName: document.getElementById("redName").value.trim() || "Red",
+    bestOf: parseInt(document.getElementById("bestOf").value, 10),
+    winners: [],
+    games: [{actions: []}]
+  };
+  render();
+}
+function cur(){ return S.games[S.games.length - 1]; }
+function fearlessUsed(){
+  const out = new Set();
+  S.games.forEach(g => g.actions.forEach(a => { if (a[0] === "pick") out.add(a[2]); }));
+  return out;
+}
+function usedThisGame(){ return new Set(cur().actions.map(a => a[2])); }
+function pickedThisGame(){
+  const m = {};
+  cur().actions.forEach(a => { if (a[0] === "pick") m[a[2]] = a[1]; });
+  return m;
+}
+function bannedThisGame(){
+  const m = {};
+  cur().actions.forEach(a => { if (a[0] === "ban") m[a[2]] = a[1]; });
+  return m;
+}
+function winsNeeded(){ return Math.floor(S.bestOf / 2) + 1; }
+function score(){
+  return { blue: S.winners.filter(w => w === "blue").length,
+           red:  S.winners.filter(w => w === "red").length };
+}
+function seriesWinner(){
+  const sc = score();
+  if (sc.blue >= winsNeeded()) return "blue";
+  if (sc.red >= winsNeeded()) return "red";
+  return null;
+}
+function draftComplete(){ return cur().actions.length >= ORDER.length; }
+function err(msg){ document.getElementById("err").textContent = msg || ""; }
+
+function act(id){
+  err("");
+  if (!S) return err("Start a series first.");
+  if (draftComplete()) return err("Draft complete — record the winner, then start the next game.");
+  if (!(id in BY_ID)) return err("Unknown champion.");
+  if (usedThisGame().has(id)) return err(BY_ID[id].name + " is already used in this game.");
+  const locked = fearlessUsed();
+  const mine = new Set(cur().actions.filter(a => a[0] === "pick").map(a => a[2]));
+  if (locked.has(id) && !mine.has(id)) return err(BY_ID[id].name + " is Fearless-excluded (picked in an earlier game).");
+  const step = ORDER[cur().actions.length];
+  cur().actions.push([step[0], step[1], id]);
+  render();
+}
+function undo(){
+  err("");
+  if (!S || cur().actions.length === 0) return;
+  if (draftComplete() && S.winners.length >= S.games.length)
+    return err("Winner already recorded for this game — undo is locked.");
+  cur().actions.pop();
+  render();
+}
+function recordWinner(side){
+  err("");
+  if (!draftComplete()) return err("Finish the draft before recording a winner.");
+  if (S.winners.length >= S.games.length) return err("Winner already recorded for this game.");
+  S.winners.push(side);
+  render();
+}
+function nextGame(){
+  err("");
+  if (seriesWinner()) return err("The series is already decided.");
+  if (!draftComplete()) return err("Finish the current draft first.");
+  if (S.winners.length < S.games.length) return err("Record the game winner first.");
+  if (S.games.length >= S.bestOf) return err("No games left in this series.");
+  S.games.push({actions: []});
+  render();
+}
+
+function teamList(elId, kind, side){
+  const el = document.getElementById(elId);
+  el.innerHTML = "";
+  const items = cur() ? cur().actions.filter(a => a[0] === kind && a[1] === side) : [];
+  if (!items.length){ el.innerHTML = '<li class="empty">—</li>'; return; }
+  items.forEach(a => {
+    const li = document.createElement("li");
+    li.innerHTML = "<span>" + BY_ID[a[2]].name + "</span><span class='tag'>" +
+      BY_ID[a[2]].roles.join("/") + "</span>";
+    el.appendChild(li);
+  });
+}
+function phaseFor(idx){
+  for (const [lo, hi, name] of PHASES) if (idx >= lo && idx <= hi) return name;
+  return "Draft complete";
+}
+function render(){
+  const has = !!S;
+  document.getElementById("undoBtn").disabled = !has || cur().actions.length === 0;
+  document.getElementById("winBlueBtn").disabled = !has || !draftComplete() || S.winners.length >= S.games.length;
+  document.getElementById("winRedBtn").disabled = document.getElementById("winBlueBtn").disabled;
+  document.getElementById("nextGameBtn").disabled = !has || !draftComplete() || S.winners.length < S.games.length || !!seriesWinnerSafe();
+  if (!has){ renderGrid(); return; }
+  document.getElementById("blueTitle").textContent = S.blueName + " (Blue)";
+  document.getElementById("redTitle").textContent = S.redName + " (Red)";
+  const sc = score();
+  document.getElementById("scoreBlue").textContent = sc.blue;
+  document.getElementById("scoreRed").textContent = sc.red;
+  const w = seriesWinner();
+  document.getElementById("seriesState").textContent = w
+    ? ("Series decided — " + (w === "blue" ? S.blueName : S.redName) + " wins " + Math.max(sc.blue, sc.red) + "–" + Math.min(sc.blue, sc.red) + ".")
+    : ("Game " + S.games.length + " of at most " + S.bestOf + " — first to " + winsNeeded() + ".");
+  const idx = cur().actions.length;
+  const locked = fearlessUsed();
+  const avail = POOL.filter(id => !locked.has(id) && !usedThisGame().has(id)).length;
+  document.getElementById("poolPill").textContent = avail + " champions available";
+  document.getElementById("gamePill").textContent = "Game " + S.games.length;
+  if (draftComplete()){
+    document.getElementById("stepText").textContent = "Draft complete — record the winner.";
+    document.getElementById("phasePill").textContent = "Draft complete";
+  } else {
+    const step = ORDER[idx];
+    document.getElementById("stepText").textContent =
+      "Step " + (idx + 1) + " of 20 — " + (step[1] === "blue" ? S.blueName : S.redName) +
+      " to " + step[0].toUpperCase();
+    const pill = document.getElementById("phasePill");
+    pill.textContent = phaseFor(idx);
+    pill.className = "pill " + step[1];
+  }
+  teamList("blueBans", "ban", "blue"); teamList("bluePicks", "pick", "blue");
+  teamList("redBans", "ban", "red");   teamList("redPicks", "pick", "red");
+  const lockedNames = [...locked].map(id => BY_ID[id].name).sort();
+  document.getElementById("lockedList").textContent = lockedNames.length
+    ? lockedNames.join(", ") + "  (" + lockedNames.length + " locked)"
+    : "None yet — game 1 picks will appear here and stay locked for every later game.";
+  renderPrep();
+  renderGrid();
+}
+function seriesWinnerSafe(){ try { return S ? seriesWinner() : null; } catch(e){ return null; } }
+
+function renderGrid(){
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+  const locked = S ? fearlessUsed() : new Set();
+  const mine = S ? new Set(cur().actions.filter(a => a[0] === "pick").map(a => a[2])) : new Set();
+  const picks = S ? pickedThisGame() : {};
+  const bans = S ? bannedThisGame() : {};
+  ROSTER.champions.forEach(c => {
+    if (roleFilter !== "all" && !c.roles.includes(roleFilter)) return;
+    if (query && !c.name.toLowerCase().includes(query)) return;
+    const b = document.createElement("button");
+    b.className = "champ";
+    if (picks[c.id]) b.classList.add("picked-" + picks[c.id]);
+    else if (bans[c.id]) b.classList.add("banned");
+    else if (locked.has(c.id) && !mine.has(c.id)) b.classList.add("locked");
+    b.innerHTML = "<div class='nm'>" + c.name + "</div><div class='rl'>" +
+      c.roles.join(" / ") + "</div><div class='tg'>" + c.tags.join(" · ") + "</div>";
+    b.onclick = () => act(c.id);
+    grid.appendChild(b);
+  });
+}
+function renderPrep(){
+  const el = document.getElementById("prep");
+  if (!S){ el.textContent = "Start a series and the prep sheet builds itself here."; return; }
+  const sc = score();
+  let out = S.blueName + " vs " + S.redName + " — best of " + S.bestOf +
+            " — score " + sc.blue + " : " + sc.red + "\n";
+  S.games.forEach((g, i) => {
+    const list = (kind, side) => g.actions.filter(a => a[0] === kind && a[1] === side)
+      .map(a => BY_ID[a[2]].name).join(", ") || "-";
+    out += "\nGame " + (i + 1) +
+      (i < S.winners.length ? " — won by " + (S.winners[i] === "blue" ? S.blueName : S.redName) : "") +
+      "\n  " + S.blueName + " bans: " + list("ban", "blue") +
+      "\n  " + S.redName + " bans: " + list("ban", "red") +
+      "\n  " + S.blueName + " picks: " + list("pick", "blue") +
+      "\n  " + S.redName + " picks: " + list("pick", "red") + "\n";
+  });
+  const locked = [...fearlessUsed()].map(id => BY_ID[id].name).sort();
+  out += "\nFearless-excluded for the next game (" + locked.length + "): " +
+    (locked.join(", ") || "none yet") + "\n";
+  const unavailable = new Set([...fearlessUsed(), ...usedThisGame()]);
+  out += "\nPool remaining by role:\n";
+  ROSTER.roles.forEach(role => {
+    const left = ROSTER.champions.filter(c => c.roles.includes(role) && !unavailable.has(c.id))
+      .map(c => c.name).sort();
+    out += "  " + role + ": " + (left.join(", ") || "(none left)") + "\n";
+  });
+  el.textContent = out;
+}
+
+const rf = document.getElementById("roleFilter");
+["all"].concat(ROSTER.roles).forEach(r => {
+  const b = document.createElement("button");
+  b.textContent = r === "all" ? "All roles" : r;
+  if (r === "all") b.classList.add("on");
+  b.onclick = () => { roleFilter = r; [...rf.children].forEach(x => x.classList.remove("on")); b.classList.add("on"); renderGrid(); };
+  rf.appendChild(b);
+});
+document.getElementById("search").addEventListener("input", e => { query = e.target.value.toLowerCase(); renderGrid(); });
+document.getElementById("startBtn").onclick = () => { err(""); newSeries(); };
+document.getElementById("undoBtn").onclick = undo;
+document.getElementById("winBlueBtn").onclick = () => recordWinner("blue");
+document.getElementById("winRedBtn").onclick = () => recordWinner("red");
+document.getElementById("nextGameBtn").onclick = nextGame;
+document.getElementById("exportBtn").onclick = () => {
+  if (!S) return err("Start a series first.");
+  document.getElementById("ioBox").value = JSON.stringify(S, null, 2);
+};
+document.getElementById("importBtn").onclick = () => {
+  try {
+    const data = JSON.parse(document.getElementById("ioBox").value);
+    if (!data.pool || !data.games) throw new Error("not a DraftDesk series");
+    S = data; err(""); render();
+  } catch(e){ err("Import failed: " + e.message); }
+};
+render();
+</script>
+</body>
+</html>

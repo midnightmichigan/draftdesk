@@ -1,0 +1,168 @@
+"""Scouting layer for DraftDesk: team comfort profiles, draft
+suggestions, and the pre-match prep sheet.
+
+Category 2 is a *Macro Scouting & Draft Management* system, so the
+draft board alone is not enough: coaches prep against a specific
+opponent. A TeamProfile captures what a staff already tracks in
+spreadsheets -- the champions each team leans on (comfort picks), how
+often they play them, and how those games went. Suggestions are
+deterministic and explainable on purpose: a coach must be able to see
+*why* a ban is suggested (games played + win rate on the champion),
+never a black-box score.
+
+The prep sheet is the artifact the spreadsheet workflow never
+produced in one click: series state, every game's draft, the
+Fearless-excluded list for the next game, what is left in each role,
+and the ban/pick priorities that follow from the two profiles.
+"""
+from dataclasses import dataclass, field
+
+
+@dataclass
+class TeamProfile:
+    name: str
+    # champ_id -> {"games": int, "wins": int} from scouted matches
+    comfort: dict = field(default_factory=dict)
+
+    def add_comfort(self, champ_id, games, wins):
+        if games < 0 or wins < 0 or wins > games:
+            raise ValueError("comfort record needs 0 <= wins <= games")
+        cur = self.comfort.get(champ_id, {"games": 0, "wins": 0})
+        cur["games"] += games
+        cur["wins"] += wins
+        self.comfort[champ_id] = cur
+        return cur
+
+    def winrate(self, champ_id):
+        rec = self.comfort.get(champ_id)
+        if not rec or rec["games"] == 0:
+            return None
+        return rec["wins"] / rec["games"]
+
+    def to_dict(self):
+        return {"name": self.name, "comfort": self.comfort}
+
+    @classmethod
+    def from_dict(cls, data):
+        p = cls(name=data["name"])
+        for champ, rec in data.get("comfort", {}).items():
+            p.comfort[champ] = {"games": int(rec["games"]), "wins": int(rec["wins"])}
+        return p
+
+
+def _rank(profile, champ_ids):
+    """Rank champion ids by scouted threat: games played first (a
+    one-game wonder is not a comfort pick), then win rate."""
+    def key(cid):
+        rec = profile.comfort.get(cid, {"games": 0, "wins": 0})
+        wr = rec["wins"] / rec["games"] if rec["games"] else 0.0
+        return (-rec["games"], -wr, cid)
+    return sorted(champ_ids, key=key)
+
+
+def suggest_bans(series, opponent, limit=5):
+    """Opponent comfort picks that are still available -- the ban
+    shortlist for the next game, with the evidence attached."""
+    avail = set(series.available())
+    threats = [c for c in opponent.comfort if c in avail]
+    out = []
+    for cid in _rank(opponent, threats)[:limit]:
+        rec = opponent.comfort[cid]
+        out.append({
+            "champion": cid,
+            "games": rec["games"],
+            "wins": rec["wins"],
+            "reason": f"{opponent.name} comfort pick: {rec['wins']}W-{rec['games'] - rec['wins']}L in scouted games",
+        })
+    return out
+
+
+def suggest_picks(series, team, limit=5):
+    """Our own comfort picks that are still available -- the priority
+    shortlist to build the next draft around."""
+    avail = set(series.available())
+    ours = [c for c in team.comfort if c in avail]
+    out = []
+    for cid in _rank(team, ours)[:limit]:
+        rec = team.comfort[cid]
+        out.append({
+            "champion": cid,
+            "games": rec["games"],
+            "wins": rec["wins"],
+            "reason": f"{team.name} comfort pick: {rec['wins']}W-{rec['games'] - rec['wins']}L in scouted games",
+        })
+    return out
+
+
+def _names(roster, ids):
+    if roster is None:
+        return list(ids)
+    return [roster.name(c) for c in ids]
+
+
+def prep_report(series, roster=None, blue_profile=None, red_profile=None):
+    """Render the one-page pre-match prep sheet as markdown."""
+    blue = series.team_name("blue")
+    red = series.team_name("red")
+    sc = series.score()
+    lines = [
+        f"# DraftDesk Prep Sheet -- {blue} vs {red}",
+        "",
+        f"Best of {series.best_of} -- series score: {blue} {sc['blue']} : {sc['red']} {red}",
+    ]
+    winner = series.series_winner()
+    if winner:
+        lines.append(f"Series decided: {series.team_name(winner)} wins.")
+    lines.append("")
+
+    for i, game in enumerate(series.games, start=1):
+        w = ""
+        if i - 1 < len(series.winners):
+            w = f" -- won by {series.team_name(series.winners[i - 1])}"
+        lines.append(f"## Game {i}{w}")
+        lines.append(f"- {blue} bans: {', '.join(_names(roster, game.team_bans('blue'))) or '-'}")
+        lines.append(f"- {red} bans: {', '.join(_names(roster, game.team_bans('red'))) or '-'}")
+        lines.append(f"- {blue} picks: {', '.join(_names(roster, game.team_picks('blue'))) or '-'}")
+        lines.append(f"- {red} picks: {', '.join(_names(roster, game.team_picks('red'))) or '-'}")
+        lines.append("")
+
+    excluded = sorted(series.fearless_used())
+    lines.append(f"## Fearless-excluded for the next game ({len(excluded)})")
+    lines.append(", ".join(_names(roster, excluded)) if excluded else "None yet -- game 1 of the series.")
+    lines.append("")
+
+    if roster is not None:
+        unavailable = series.fearless_used()
+        cur = series.current_game()
+        if cur is not None:
+            unavailable = unavailable | cur.used()
+        lines.append("## Pool remaining by role")
+        for role, names in roster.remaining_by_role(unavailable).items():
+            lines.append(f"- {role}: {', '.join(names) if names else '(none left)'}")
+        lines.append("")
+
+    for side, us, them in (("blue", blue_profile, red_profile), ("red", red_profile, blue_profile)):
+        if us is None and them is None:
+            continue
+        lines.append(f"## Priorities -- {series.team_name(side)}")
+        if them is not None:
+            bans = suggest_bans(series, them)
+            lines.append("Ban shortlist (opponent comfort still open):")
+            if bans:
+                for b in bans:
+                    nm = roster.name(b["champion"]) if roster else b["champion"]
+                    lines.append(f"- {nm} -- {b['reason']}")
+            else:
+                lines.append("- (no scouted opponent comfort picks still available)")
+        if us is not None:
+            picks = suggest_picks(series, us)
+            lines.append("Pick priorities (our comfort still open):")
+            if picks:
+                for p in picks:
+                    nm = roster.name(p["champion"]) if roster else p["champion"]
+                    lines.append(f"- {nm} -- {p['reason']}")
+            else:
+                lines.append("- (none of our scouted comfort picks still available)")
+        lines.append("")
+
+    return "\n".join(lines).rstrip() + "\n"
