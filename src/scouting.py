@@ -257,3 +257,24 @@ def contested_picks(series, blue_profile, red_profile, limit=5):
                        f"in scouted games -- first-pick or ban"),
         })
     return out
+
+
+def comfort_share(series, profile):
+    """Share of a team's scouted comfort pool still draftable.
+
+    Fearless series are won by the staff whose comfort pool lasts:
+    this condenses comfort_burned into one number per team for the
+    prep sheet header -- e.g. 0.6 means 40% of their scouted comfort
+    picks are already locked out for the rest of the series.
+    Returns {team, total, available, share} or None without a profile.
+    """
+    if profile is None or not profile.comfort:
+        return None
+    locked = series.fearless_used()
+    cur = series.current_game()
+    if cur is not None:
+        locked = locked | cur.used()
+    total = len(profile.comfort)
+    available = sum(1 for c in profile.comfort if c not in locked)
+    return {"team": profile.name, "total": total, "available": available,
+            "share": round(available / total, 3)}
