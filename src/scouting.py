@@ -199,6 +199,12 @@ def prep_report(series, roster=None, blue_profile=None, red_profile=None):
         if us is None and them is None:
             continue
         lines.append(f"## Priorities -- {series.team_name(side)}")
+        for label, prof in (("Our", us), ("Opponent", them)):
+            cs = comfort_share(series, prof)
+            if cs:
+                pct = round(cs["share"] * 100)
+                lines.append(f"{label} comfort pool still draftable: "
+                             f"{cs['available']}/{cs['total']} ({pct}%)")
         if them is not None:
             bans = suggest_bans(series, them)
             lines.append("Ban shortlist (opponent comfort still open):")
