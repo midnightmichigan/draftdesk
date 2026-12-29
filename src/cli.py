@@ -13,6 +13,7 @@ Two ways to run it (from the repository root):
                                winner blue|red
                                status
                                report
+                               export <path>  (prep sheet as markdown)
                                save <path> / load <path>
                                quit
 
@@ -109,6 +110,12 @@ class Session:
             if cmd == "report":
                 return prep_report(self.series, self.roster,
                                    self.blue_profile, self.red_profile)
+            if cmd == "export":
+                with open(args[0], "w", encoding="utf-8") as f:
+                    f.write(prep_report(self.series, self.roster,
+                                        self.blue_profile,
+                                        self.red_profile) + "\n")
+                return f"Prep sheet exported to {args[0]}."
             if cmd == "save":
                 with open(args[0], "w", encoding="utf-8") as f:
                     f.write(self.series.to_json())
@@ -125,7 +132,7 @@ class Session:
 def run_repl():
     sess = Session()
     print("DraftDesk REPL. Commands: series, newgame, act, undo, winner, "
-          "status, report, save, load, quit")
+          "status, report, export, save, load, quit")
     for line in sys.stdin:
         out = sess.cmd(line)
         if out is None:
