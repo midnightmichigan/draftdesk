@@ -166,6 +166,14 @@ def prep_report(series, roster=None, blue_profile=None, red_profile=None):
                  f"{pp['picks_needed']} picks needed if the series goes "
                  f"{pp['games_left']} more game(s) "
                  f"(surplus {pp['surplus']:+d}).")
+    rc = role_coverage(series, roster)
+    if rc:
+        for side in ("blue", "red"):
+            r = rc[side]
+            lines.append(f"Role coverage -- {series.team_name(side)}: "
+                         f"covered {', '.join(r['covered']) or 'none yet'}; "
+                         f"uncovered {', '.join(r['uncovered']) or 'none'}; "
+                         f"{r['flex_picks']} flex pick(s).")
     lines.append("")
 
     for i, game in enumerate(series.games, start=1):
@@ -344,3 +352,35 @@ def series_state(series):
     return {"winner": None, "needed": needed,
             "match_point": match_point, "elimination": elimination,
             "decider_possible": decider_possible}
+
+
+def role_coverage(series, roster):
+    """Roles each side has actually fielded picks in across the series.
+
+    A Fearless series punishes one-dimensional pools: if a side has
+    only ever picked top/jungle champions, its mid/adc/support comfort
+    is unproven and late-series bans can force it off-role. Flex picks
+    (multi-role champions) count toward every role they can play.
+    Returns {side: {covered, uncovered, flex_picks}} or None without
+    a roster. Picks not in the roster are ignored, not guessed at.
+    """
+    if roster is None:
+        return None
+    from roster import ROLES
+    out = {}
+    for side in ("blue", "red"):
+        covered, flex = set(), 0
+        for game in series.games:
+            for cid in game.team_picks(side):
+                if cid not in roster:
+                    continue
+                roles = roster.get(cid)["roles"]
+                covered.update(roles)
+                if len(roles) > 1:
+                    flex += 1
+        out[side] = {
+            "covered": [r for r in ROLES if r in covered],
+            "uncovered": [r for r in ROLES if r not in covered],
+            "flex_picks": flex,
+        }
+    return out
