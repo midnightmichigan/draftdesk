@@ -154,6 +154,13 @@ def prep_report(series, roster=None, blue_profile=None, red_profile=None):
     winner = series.series_winner()
     if winner:
         lines.append(f"Series decided: {series.team_name(winner)} wins.")
+    else:
+        st = series_state(series)
+        if st["match_point"]:
+            mp = ", ".join(series.team_name(s) for s in st["match_point"])
+            lines.append(f"Match point: {mp} -- one win from taking the series.")
+        lines.append(f"Wins still needed: {blue} {st['needed']['blue']}, "
+                     f"{red} {st['needed']['red']}.")
     pp = pool_pressure(series)
     lines.append(f"Pool pressure: {pp['available']} champions available, "
                  f"{pp['picks_needed']} picks needed if the series goes "
@@ -310,3 +317,30 @@ def pool_pressure(series):
     available = len(series.available())
     return {"games_left": games_left, "picks_needed": picks_needed,
             "available": available, "surplus": available - picks_needed}
+
+
+def series_state(series):
+    """Match-point / elimination state for the prep-sheet header.
+
+    Staff draft differently on match point (protect the comfort pool)
+    vs facing elimination (spend every ban now). Returns wins still
+    needed per side, which sides are on match point, which face
+    elimination next game, and whether a deciding game is still
+    reachable. Decided series report the winner and no match point.
+    """
+    sc = series.score()
+    need_total = series.best_of // 2 + 1
+    winner = series.series_winner()
+    needed = {side: max(0, need_total - sc[side]) for side in ("blue", "red")}
+    if winner:
+        return {"winner": winner, "needed": needed,
+                "match_point": [], "elimination": [], "decider_possible": False}
+    match_point = [s for s in ("blue", "red") if needed[s] == 1]
+    # A side faces elimination when the opponent is on match point.
+    elimination = [s for s in ("blue", "red")
+                   if ("red" if s == "blue" else "blue") in match_point]
+    games_left = series.best_of - len(series.winners)
+    decider_possible = games_left > 1 or (games_left == 1 and len(match_point) == 2)
+    return {"winner": None, "needed": needed,
+            "match_point": match_point, "elimination": elimination,
+            "decider_possible": decider_possible}
